@@ -11,6 +11,47 @@
 import { logger } from "../utils/logger.js";
 import { existsSync, readFileSync } from "fs";
 import { join, resolve } from "path";
+import { isIP } from "net";
+
+/**
+ * True for IPv4 addresses in loopback, RFC-1918, link-local (cloud metadata),
+ * carrier-grade NAT, and "this network" ranges.
+ */
+function isPrivateIPv4(ip: string): boolean {
+  const [a, b] = ip.split('.').map(Number);
+  return (
+    a === 0 ||                          // 0.0.0.0/8
+    a === 10 ||                         // 10.0.0.0/8
+    a === 127 ||                        // 127.0.0.0/8
+    (a === 100 && b >= 64 && b <= 127) || // 100.64.0.0/10
+    (a === 169 && b === 254) ||         // 169.254.0.0/16 (AWS metadata, etc.)
+    (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12
+    (a === 192 && b === 168)            // 192.168.0.0/16
+  );
+}
+
+/**
+ * True for IPv6 loopback/unspecified, unique-local, link-local, and
+ * IPv4-mapped addresses that embed a private IPv4 address.
+ * Expects a bare address (no brackets) as produced by the URL parser.
+ */
+function isPrivateIPv6(ip: string): boolean {
+  if (ip === '::' || ip === '::1') return true;
+
+  // new URL() always normalizes [::ffff:127.0.0.1] to [::ffff:7f00:1].
+  const mapped = ip.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mapped) {
+    const hi = parseInt(mapped[1], 16);
+    const lo = parseInt(mapped[2], 16);
+    return isPrivateIPv4(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`);
+  }
+
+  const first = parseInt(ip.split(':')[0] || '0', 16);
+  return (
+    (first & 0xfe00) === 0xfc00 ||      // fc00::/7 unique local
+    (first & 0xffc0) === 0xfe80         // fe80::/10 link-local
+  );
+}
 
 /**
  * Assert that a URL is safe to fetch (CWE-918 SSRF mitigation).
@@ -26,24 +67,16 @@ function assertSafeUrl(rawUrl: string): void {
   if (parsed.protocol !== 'https:') {
     throw new Error(`Plugin URL must use HTTPS (got ${parsed.protocol}): ${rawUrl}`);
   }
-  const hostname = parsed.hostname.toLowerCase();
-  // Block RFC-1918, link-local, loopback, and metadata service addresses
-  const privatePatterns = [
-    /^localhost$/,
-    /^127\./,
-    /^10\./,
-    /^172\.(1[6-9]|2\d|3[01])\./,
-    /^192\.168\./,
-    /^169\.254\./,       // link-local (AWS metadata, etc.)
-    /^::1$/,
-    /^fc00:/,
-    /^fe80:/,
-    /^0\.0\.0\.0$/,
-  ];
-  for (const pattern of privatePatterns) {
-    if (pattern.test(hostname)) {
-      throw new Error(`Plugin URL targets a private/internal address: ${rawUrl}`);
-    }
+  // URL.hostname keeps brackets on IPv6 literals ("[::1]"); strip them, and a
+  // trailing root-label dot ("localhost.") so neither form slips past the checks.
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const ipVersion = isIP(hostname);
+  const isPrivate =
+    hostname === 'localhost' ||
+    (ipVersion === 4 && isPrivateIPv4(hostname)) ||
+    (ipVersion === 6 && isPrivateIPv6(hostname));
+  if (isPrivate) {
+    throw new Error(`Plugin URL targets a private/internal address: ${rawUrl}`);
   }
 }
 

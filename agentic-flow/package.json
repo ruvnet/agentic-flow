@@ -132,7 +132,7 @@
     "fastmcp": "^3.35.0",
     "glob": "^14.0.4",
     "gun": "^0.2020.1241",
-    "http-proxy-middleware": "^3.0.5",
+    "http-proxy-middleware": "^3.0.11",
     "ruvector": "^0.3.14",
     "ruvector-onnx-embeddings-wasm": "^0.1.2",
     "tiktoken": "^1.0.22",

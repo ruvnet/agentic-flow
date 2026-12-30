@@ -85,16 +85,21 @@ npx agentic-flow mcp start
 
 ### Use in Code
 
-```typescript
-import { AgenticFlow } from "agentic-flow";
+With the package installed (`npm install agentic-flow`), save this as
+`check.mjs` and run `node check.mjs`. This checks the orchestration client
+without starting a task or calling a model.
 
-const flow = new AgenticFlow();
-await flow.initialize();
+```js
+import { createOrchestrationClient } from "agentic-flow/orchestration";
 
-// Route task to best agent
-const result = await flow.route("Fix the login bug");
-console.log(`Best agent: ${result.agent} (${result.confidence}% confidence)`);
+const client = createOrchestrationClient();
+const { status, progress } = await client.getStatus("example-run");
+console.log(status, progress);
 ```
+
+A fresh process prints `unknown 0` because it has no run named `example-run`.
+To check real work, pass the `runId` returned by `client.startRun(...)` in the
+same process.
 
 ### Programmatic orchestration API (library-safe)
 
@@ -154,8 +159,10 @@ finding, powered by [`@metaharness/router`](https://www.npmjs.com/package/@metah
 selects a _model_ by predicted cost-quality rather than a provider by static rule, and
 degrades gracefully to best-predicted on a cold start.
 
+The following sketch assumes your evaluation rows and embedding function are available.
+
 ```ts
-import { ModelRouter } from "agentic-flow";
+import { ModelRouter } from "agentic-flow/router";
 import { CostOptimalRouter } from "agentic-flow/router/cost-optimal";
 
 // Build from your eval logs: rows of (query embedding → quality each model achieved)

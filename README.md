@@ -54,16 +54,21 @@ npx agentic-flow mcp start
 
 ### Use in Code
 
-```typescript
-import { AgenticFlow } from 'agentic-flow';
+With the package installed (`npm install agentic-flow`), save this as
+`check.mjs` and run `node check.mjs`. This checks the orchestration client
+without starting a task or calling a model.
 
-const flow = new AgenticFlow();
-await flow.initialize();
+```js
+import { createOrchestrationClient } from "agentic-flow/orchestration";
 
-// Route task to best agent
-const result = await flow.route('Fix the login bug');
-console.log(`Best agent: ${result.agent} (${result.confidence}% confidence)`);
+const client = createOrchestrationClient();
+const { status, progress } = await client.getStatus("example-run");
+console.log(status, progress);
 ```
+
+A fresh process prints `unknown 0` because it has no run named `example-run`.
+To check real work, pass the `runId` returned by `client.startRun(...)` in the
+same process.
 
 ---
 

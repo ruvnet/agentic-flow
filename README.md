@@ -383,35 +383,29 @@ Agentic-Flow v2 now includes **ALL** advanced vector/graph, GNN, and attention c
 
 ![ Choose a workflow for your team](assets/readme/section-use-cases.svg)
 
+These TypeScript fragments show how a host application supplies data to
+the source classes. `EnhancedAgentDBWrapper` and `AttentionCoordinator`
+are internal to the project. The npm package does not export `/core` or
+`/coordination`. Start with an initialized `wrapper` and `coordinator`
+that support the operations you use. The application supplies the
+embeddings, graphs and callbacks. For example, `embeddingFor(id)` returns
+a `Float32Array` for the given agent.
+
 ### Business Applications
 
 #### 1. **Intelligent Customer Support**
 
 ```typescript
-import { EnhancedAgentDBWrapper } from 'agentic-flow/core';
-import { AttentionCoordinator } from 'agentic-flow/coordination';
-
-// Create customer support swarm
-const wrapper = new EnhancedAgentDBWrapper({
-  enableAttention: true,
-  enableGNN: true,
-  attentionConfig: { type: 'flash' },
-});
-
-await wrapper.initialize();
-
-// Use GNN to find relevant solutions (+12.4% better recall)
-const solutions = await wrapper.gnnEnhancedSearch(customerQuery, {
+const solutions = await wrapper.gnnEnhancedSearch(customerQueryEmbedding, {
   k: 5,
   graphContext: knowledgeGraph,
 });
 
 // Coordinate multiple support agents
-const coordinator = new AttentionCoordinator(wrapper.getAttentionService());
 const response = await coordinator.coordinateAgents([
-  { agentId: 'support-1', output: 'Solution A', embedding: [...] },
-  { agentId: 'support-2', output: 'Solution B', embedding: [...] },
-  { agentId: 'support-3', output: 'Solution C', embedding: [...] },
+  { agentId: 'support-1', agentType: 'support', value: 'Solution A', embedding: embeddingFor('support-1') },
+  { agentId: 'support-2', agentType: 'support', value: 'Solution B', embedding: embeddingFor('support-2') },
+  { agentId: 'support-3', agentType: 'support', value: 'Solution C', embedding: embeddingFor('support-3') },
 ], 'flash');
 
 console.log(`Best solution: ${response.consensus}`);
@@ -425,26 +419,11 @@ console.log(`Best solution: ${response.consensus}`);
 
 #### 2. **Automated Code Review & CI/CD**
 
-```typescript
-import { Task } from 'agentic-flow';
-
-// Spawn parallel code review agents
-await Promise.all([
-  Task('Security Auditor', 'Review for vulnerabilities', 'reviewer'),
-  Task('Performance Analyzer', 'Check optimization opportunities', 'perf-analyzer'),
-  Task('Style Checker', 'Verify code standards', 'code-analyzer'),
-  Task('Test Engineer', 'Validate test coverage', 'tester'),
-]);
-
-// Automatic PR creation and management
-import { mcp__claude_flow__github_pr_manage } from 'agentic-flow/mcp';
-
-await mcp__claude_flow__github_pr_manage({
-  repo: 'company/product',
-  action: 'review',
-  pr_number: 123,
-});
-```
+Assign performance, style and test coverage checks in your agent host.
+The host supplies task delegation. To request a pull request review,
+have your MCP client list the connected server's tools and use the
+review tool it advertises. Neither `Task` nor MCP tool names are
+JavaScript exports of `agentic-flow`.
 
 **Benefits**:
 - 84.8% SWE-Bench solve rate
@@ -458,20 +437,23 @@ await mcp__claude_flow__github_pr_manage({
 // Use hyperbolic attention for hierarchical product categories
 const productRecs = await wrapper.hyperbolicAttention(
   userEmbedding,
-  productCatalogEmbeddings,
-  productCatalogEmbeddings,
+  productKeys,
+  productValues,
   -1.0 // negative curvature for hierarchies
 );
 
 // Use MoE attention to route to specialized recommendation agents
 const specializedRecs = await coordinator.routeToExperts(
-  { task: 'Recommend products', embedding: userEmbedding },
+  { id: 'rec-1', description: 'Recommend products', embedding: userEmbedding },
   [
-    { id: 'electronics-expert', specialization: electronicsEmbed },
-    { id: 'fashion-expert', specialization: fashionEmbed },
-    { id: 'books-expert', specialization: booksEmbed },
+    { id: 'electronics-expert', type: 'recommender', specialization: electronicsEmbed,
+      capabilities: ['electronics'], load: 0 },
+    { id: 'fashion-expert', type: 'recommender', specialization: fashionEmbed,
+      capabilities: ['fashion'], load: 0 },
+    { id: 'books-expert', type: 'recommender', specialization: booksEmbed,
+      capabilities: ['books'], load: 0 },
   ],
-  topK: 2
+  2
 );
 ```
 
@@ -489,8 +471,8 @@ const specializedRecs = await coordinator.routeToExperts(
 // Use Linear Attention for long research papers (>2048 tokens)
 const paperAnalysis = await wrapper.linearAttention(
   queryEmbedding,
-  paperSectionEmbeddings,
-  paperSectionEmbeddings
+  paperSectionKeys,
+  paperSectionValues
 );
 
 // GNN-enhanced citation network search
@@ -523,15 +505,15 @@ const researchCoordinator = new AttentionCoordinator(
 
 // Queens: Principal investigators
 const piOutputs = [
-  { agentId: 'pi-1', output: 'Hypothesis A', embedding: [...] },
-  { agentId: 'pi-2', output: 'Hypothesis B', embedding: [...] },
+  { agentId: 'pi-1', agentType: 'investigator', value: 'Hypothesis A', embedding: embeddingFor('pi-1') },
+  { agentId: 'pi-2', agentType: 'investigator', value: 'Hypothesis B', embedding: embeddingFor('pi-2') },
 ];
 
 // Workers: Research assistants
 const raOutputs = [
-  { agentId: 'ra-1', output: 'Finding 1', embedding: [...] },
-  { agentId: 'ra-2', output: 'Finding 2', embedding: [...] },
-  { agentId: 'ra-3', output: 'Finding 3', embedding: [...] },
+  { agentId: 'ra-1', agentType: 'assistant', value: 'Finding 1', embedding: embeddingFor('ra-1') },
+  { agentId: 'ra-2', agentType: 'assistant', value: 'Finding 2', embedding: embeddingFor('ra-2') },
+  { agentId: 'ra-3', agentType: 'assistant', value: 'Finding 3', embedding: embeddingFor('ra-3') },
 ];
 
 // Use hyperbolic attention for hierarchy
@@ -542,7 +524,7 @@ const consensus = await researchCoordinator.hierarchicalCoordination(
 );
 
 console.log(`Research consensus: ${consensus.consensus}`);
-console.log(`Top contributors: ${consensus.topAgents.map(a => a.agentId)}`);
+console.log(`Top contributors: ${consensus.topAgents.join(', ')}`);
 ```
 
 **Benefits**:
@@ -556,9 +538,9 @@ console.log(`Top contributors: ${consensus.topAgents.map(a => a.agentId)}`);
 ```typescript
 // Use attention-based multi-agent analysis
 const dataAnalysisAgents = [
-  { agentId: 'statistician', output: 'p < 0.05', embedding: statEmbed },
-  { agentId: 'ml-expert', output: '95% accuracy', embedding: mlEmbed },
-  { agentId: 'domain-expert', output: 'Novel finding', embedding: domainEmbed },
+  { agentId: 'statistician', agentType: 'statistician', value: 'p < 0.05', embedding: statEmbed },
+  { agentId: 'ml-expert', agentType: 'ml-expert', value: '95% accuracy', embedding: mlEmbed },
+  { agentId: 'domain-expert', agentType: 'domain-expert', value: 'Novel finding', embedding: domainEmbed },
 ];
 
 const analysis = await coordinator.coordinateAgents(
@@ -567,7 +549,7 @@ const analysis = await coordinator.coordinateAgents(
 );
 
 console.log(`Consensus analysis: ${analysis.consensus}`);
-console.log(`Confidence scores: ${analysis.attentionWeights}`);
+console.log(`Attention weights: ${analysis.attentionWeights}`);
 ```
 
 **Benefits**:
@@ -581,13 +563,13 @@ console.log(`Confidence scores: ${analysis.attentionWeights}`);
 #### 1. **Document Processing Pipeline**
 
 ```typescript
-// Topology-aware document processing swarm
+// Requires an attention service that provides graphRoPEAttention
 const docPipeline = await coordinator.topologyAwareCoordination(
   [
-    { agentId: 'ocr', output: 'Text extracted', embedding: [...] },
-    { agentId: 'nlp', output: 'Entities found', embedding: [...] },
-    { agentId: 'classifier', output: 'Category: Legal', embedding: [...] },
-    { agentId: 'indexer', output: 'Indexed to DB', embedding: [...] },
+    { agentId: 'ocr', agentType: 'ocr', value: 'Text extracted', embedding: embeddingFor('ocr') },
+    { agentId: 'nlp', agentType: 'nlp', value: 'Entities found', embedding: embeddingFor('nlp') },
+    { agentId: 'classifier', agentType: 'classifier', value: 'Category: Legal', embedding: embeddingFor('classifier') },
+    { agentId: 'indexer', agentType: 'indexer', value: 'Indexed to DB', embedding: embeddingFor('indexer') },
   ],
   'ring', // ring topology for sequential processing
   pipelineGraph
@@ -632,24 +614,10 @@ console.log(`Improvement: +${searchResults.improvementPercent}%`);
 
 #### 3. **Intelligent Workflow Automation**
 
-```typescript
-import { mcp__claude_flow__workflow_create } from 'agentic-flow/mcp';
-
-// Create automated workflow
-await mcp__claude_flow__workflow_create({
-  name: 'invoice-processing',
-  steps: [
-    { agent: 'ocr', task: 'Extract text from PDF' },
-    { agent: 'nlp', task: 'Parse invoice fields' },
-    { agent: 'validator', task: 'Validate amounts' },
-    { agent: 'accountant', task: 'Record in ledger' },
-    { agent: 'notifier', task: 'Send confirmation email' },
-  ],
-  triggers: [
-    { event: 'email-received', pattern: 'invoice.*\\.pdf' },
-  ],
-});
-```
+For an invoice workflow, connect extraction, validation and notification
+steps in your workflow host. If the host exposes a workflow tool through
+MCP, use its advertised input schema through your MCP client.
+The npm package has no `agentic-flow/mcp` entry point.
 
 **Benefits**:
 - Event-driven automation
@@ -745,30 +713,23 @@ await mcp__claude_flow__workflow_create({
 
 ### How Agents Learn and Improve
 
-Every agent in Agentic-Flow v2.0.0-alpha features **autonomous self-learning** powered by ReasoningBank:
+Here `reasoningBank` is a configured `ReasoningBank` from
+`agentic-flow/reasoningbank`. In 3.5.5, importing this entry point needs
+the optional `better-sqlite3` dependency. These examples assume a working
+backing store and an initialized `agentDB` wrapper.
 
 #### 1️⃣ **Before Each Task: Learn from History**
 
 ```typescript
-// Agents automatically search for similar past solutions
-const similarTasks = await reasoningBank.searchPatterns({
-  task: 'Implement user authentication',
-  k: 5,              // Top 5 similar tasks
-  minReward: 0.8     // Only successful patterns (>80% success)
+const task = 'Implement user authentication';
+const similarTasks = await reasoningBank.retrievePatterns(task, {
+  k: 5,
+  minReward: 0.8,
 });
+console.log(`Retrieved: ${similarTasks.length}`);
 
-// Apply lessons from past successes
-similarTasks.forEach(pattern => {
-  console.log(`Past solution: ${pattern.task}`);
-  console.log(`Success rate: ${pattern.reward}`);
-  console.log(`Key learnings: ${pattern.critique}`);
-});
-
-// Avoid past mistakes
-const failures = await reasoningBank.searchPatterns({
-  task: 'Implement user authentication',
-  onlyFailures: true // Learn from failures
-});
+// The backend determines which filters and result fields are available.
+const failures = await reasoningBank.retrievePatterns(task, { onlyFailures: true });
 ```
 
 #### 2️⃣ **During Task: Enhanced Context Retrieval**
@@ -780,7 +741,6 @@ const relevantContext = await agentDB.gnnEnhancedSearch(
   {
     k: 10,
     graphContext: buildCodeGraph(), // Related code as graph
-    gnnLayers: 3
   }
 );
 
@@ -825,8 +785,7 @@ Agents continuously improve through iterative learning:
 
 ```typescript
 // Before: Search for similar implementations
-const codePatterns = await reasoningBank.searchPatterns({
-  task: 'Implement REST API endpoint',
+const codePatterns = await reasoningBank.retrievePatterns('Implement REST API endpoint', {
   k: 5
 });
 
@@ -838,6 +797,7 @@ const similarCode = await agentDB.gnnEnhancedSearch(
 
 // After: Store successful pattern
 await reasoningBank.storePattern({
+  sessionId,
   task: 'Implement REST API endpoint',
   output: generatedCode,
   reward: calculateCodeQuality(generatedCode),
@@ -865,16 +825,15 @@ const synthesis = await coordinator.coordinateAgents(
 
 ```typescript
 // Learn from past test failures
-const failedTests = await reasoningBank.searchPatterns({
-  task: 'Test authentication',
+const failedTests = await reasoningBank.retrievePatterns('Test authentication', {
   onlyFailures: true
 });
 
 // Generate comprehensive tests with Flash Attention
 const testCases = await agentDB.flashAttention(
   featureEmbedding,
-  edgeCaseEmbeddings,
-  edgeCaseEmbeddings
+  edgeCaseKeys,
+  edgeCaseValues
 );
 ```
 
@@ -887,30 +846,31 @@ Agents learn to work together more effectively:
 const coordinator = new AttentionCoordinator(attentionService);
 
 const teamDecision = await coordinator.coordinateAgents([
-  { agentId: 'coder', output: 'Approach A', embedding: embed1 },
-  { agentId: 'reviewer', output: 'Approach B', embedding: embed2 },
-  { agentId: 'architect', output: 'Approach C', embedding: embed3 },
+  { agentId: 'coder', agentType: 'coder', value: 'Approach A', embedding: embed1 },
+  { agentId: 'reviewer', agentType: 'reviewer', value: 'Approach B', embedding: embed2 },
+  { agentId: 'architect', agentType: 'architect', value: 'Approach C', embedding: embed3 },
 ], 'flash');
 
 console.log(`Team consensus: ${teamDecision.consensus}`);
-console.log(`Confidence: ${teamDecision.attentionWeights.max()}`);
+console.log(`Highest weight: ${Math.max(...teamDecision.attentionWeights)}`);
 ```
 
 ### Cross-Agent Knowledge Sharing
 
-All agents share learning patterns via ReasoningBank:
+Use the current run's `sessionId` to store an example for later retrieval.
 
 ```typescript
 // Agent 1: Coder stores successful pattern
 await reasoningBank.storePattern({
+  success: true,
+  sessionId,
   task: 'Implement caching layer',
   output: redisImplementation,
   reward: 0.92
 });
 
 // Agent 2: Different coder retrieves the pattern
-const cachedSolutions = await reasoningBank.searchPatterns({
-  task: 'Implement caching layer',
+const cachedSolutions = await reasoningBank.retrievePatterns('Implement caching layer', {
   k: 3
 });
 // Learns from Agent 1's successful approach
@@ -918,19 +878,11 @@ const cachedSolutions = await reasoningBank.searchPatterns({
 
 ### Continuous Improvement Metrics
 
-Track learning progress:
+Read the synchronous backend summary. In 3.5.5, `reflexion` and `skills` are placeholders.
 
 ```typescript
-// Get performance stats for a task type
-const stats = await reasoningBank.getPatternStats({
-  task: 'implement-rest-api',
-  k: 20
-});
-
-console.log(`Success rate: ${stats.successRate}%`);
-console.log(`Average reward: ${stats.avgReward}`);
-console.log(`Improvement trend: ${stats.improvementTrend}`);
-console.log(`Common critiques: ${stats.commonCritiques}`);
+const stats = reasoningBank.getStats();
+console.log('Causal recall:', stats.causalRecall);
 ```
 
 ---

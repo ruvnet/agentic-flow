@@ -494,14 +494,22 @@ class RelayManager {
 
   private workingRelays: string[] = [];
 
-  static readonly BOOTSTRAP_RELAYS = [
-    'https://gun-manhattan.herokuapp.com/gun',
-    'https://gun-us.herokuapp.com/gun',
-    'https://gun-eu.herokuapp.com/gun',
-  ];
+  /**
+   * No public default relays. The old herokuapp relays no longer exist, and
+   * relays must be ones the operator runs and keeps patched. Configure them
+   * with AGENTIC_FLOW_GUN_RELAYS (comma-separated https/wss URLs).
+   */
+  static readonly BOOTSTRAP_RELAYS: readonly string[] = [];
+
+  static relaysFromEnv(): string[] {
+    return (process.env.AGENTIC_FLOW_GUN_RELAYS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^(https|wss):\/\//.test(s));
+  }
 
   constructor(customRelays?: string[]) {
-    const relayList = customRelays || RelayManager.BOOTSTRAP_RELAYS;
+    const relayList = customRelays ?? RelayManager.relaysFromEnv();
     for (const url of relayList) {
       this.relays.set(url, {
         url,
@@ -880,8 +888,16 @@ export class P2PSwarmV2 {
    */
   async connect(): Promise<boolean> {
     try {
-      const Gun = (await import('gun')).default;
       const relays = this.relayManager.getWorkingRelays();
+      if (relays.length === 0) {
+        throw new Error('No GUN relays configured. Set AGENTIC_FLOW_GUN_RELAYS to relays you operate.');
+      }
+      let Gun: any;
+      try {
+        Gun = (await import('gun')).default;
+      } catch {
+        throw new Error("P2P swarm needs the optional 'gun' package. Install a patched release: npm install gun");
+      }
 
       this.gun = Gun(relays);
       this.swarmNode = this.gun.get(`swarm-v2-${this.swarmId}`);

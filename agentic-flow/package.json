@@ -131,7 +131,6 @@
     "express": "^5.1.0",
     "fastmcp": "^3.35.0",
     "glob": "^14.0.4",
-    "gun": "^0.2020.1241",
     "http-proxy-middleware": "^3.0.5",
     "ruvector": "^0.3.14",
     "ruvector-onnx-embeddings-wasm": "^0.1.2",
@@ -155,6 +154,14 @@
     "onnxruntime-node": "^1.23.2",
     "sharp": "^0.35.5",
     "sql.js": "^1.11.0"
+  },
+  "peerDependencies": {
+    "gun": ">=0.2020.1241"
+  },
+  "peerDependenciesMeta": {
+    "gun": {
+      "optional": true
+    }
   },
   "overrides": {
     "protobufjs": ">=7.5.5",
